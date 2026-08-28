@@ -21,6 +21,14 @@ cd ~/VR-ARM
 mkdir -p downloads src build logs venv
 ```
 
+已有仓库更新到最新 `x86` 分支：
+
+```bash
+cd ~/VR-ARM
+git switch x86
+git pull --ff-only origin x86
+```
+
 下载 x86 PC Service：
 
 ```bash
@@ -130,114 +138,126 @@ docker compose -f real/compose.yaml exec -T vr-arm-real \
   bash /workspace/deploy/verify-build.sh
 ```
 
-### 3.2 启动 PC Service
+### 3.2 配置机械臂侧和 CAN 口
 
-在主机终端 1 执行：
+先启动容器并查看 CAN 设备：
 
 ```bash
 cd ~/VR-ARM
+export VR_ARM_UID=$(id -u)
+export VR_ARM_GID=$(id -g)
 docker compose -f real/compose.yaml up -d
-docker compose -f real/compose.yaml exec -it vr-arm-real bash
+docker compose -f real/compose.yaml exec -T vr-arm-real \
+  ip -brief link
 ```
 
-在容器内执行：
+默认配对如下：
+
+| 机械臂侧 | ROS namespace | 默认 CAN | VR 手柄 |
+| --- | --- | --- | --- |
+| `left` | `/robot/left` | `can_left` | 左手柄 |
+| `right` | `/robot/right` | `can_right` | 右手柄 |
+
+如果接口已经是 `can_left` 和 `can_right`，分别配置为 1 Mbps：
 
 ```bash
-source /workspace/build/real-env.sh
-mkdir -p /workspace/logs /tmp/vr-arm-real-runtime
-chmod 700 /tmp/vr-arm-real-runtime
-Xvfb :99 -screen 0 1280x720x24 \
-  > /workspace/logs/xvfb.log 2>&1 &
-cd /workspace/build/roboticsservice/opt/apps/roboticsservice
-./RoboticsServiceProcess
+docker compose -f real/compose.yaml exec -T vr-arm-real \
+  ip link set can_left down
+docker compose -f real/compose.yaml exec -T vr-arm-real \
+  ip link set can_left type can bitrate 1000000
+docker compose -f real/compose.yaml exec -T vr-arm-real \
+  ip link set can_left up
+docker compose -f real/compose.yaml exec -T vr-arm-real \
+  ip link set can_right down
+docker compose -f real/compose.yaml exec -T vr-arm-real \
+  ip link set can_right type can bitrate 1000000
+docker compose -f real/compose.yaml exec -T vr-arm-real \
+  ip link set can_right up
 ```
 
-### 3.3 启动右臂状态与控制节点
+如果系统显示为 `can0` 或 `can1`，不需要强制改名。将对应接口配置为 1 Mbps，并在启动时通过 `--can can0` 或 `--can can1` 显式配对。脚本不会根据 USB 枚举顺序猜测左右臂；默认接口不存在时会输出 `ERROR` 并要求你检查接口名、重新输入 `--can`。
 
-确认 CAN 接口名称和状态：
+检查最终状态：
 
 ```bash
-ip -details link show can_right
+docker compose -f real/compose.yaml exec -T vr-arm-real \
+  ip -details link show can_right
 ```
 
-在主机终端 2 进入容器：
+输出应包含 `state UP`、`can state ERROR-ACTIVE` 和 `bitrate 1000000`。
 
-```bash
-cd ~/VR-ARM
-docker compose -f real/compose.yaml exec -it vr-arm-real bash
-```
+### 3.3 使用 tmux 启动真机链路
 
-启动右臂节点。该命令不会自动使能机械臂：
-
-```bash
-source /workspace/build/real-env.sh
-ros2 run robo_orchard_piper_ros2 single_ctrl --ros-args \
-  -r __ns:=/robot/right \
-  -p can_port:=can_right \
-  -p auto_enable_arm_ctrl:=false \
-  -p gripper_exist:=true \
-  -p enable_mit_ctrl:=false
-```
-
-### 3.4 启动 VR 数据桥
-
-在主机终端 3 进入容器：
+控制右臂：
 
 ```bash
 cd ~/VR-ARM
-docker compose -f real/compose.yaml exec -it vr-arm-real bash
+export ARM_SIDE=right
+export CAN_PORT=can_right
+docker compose -f real/compose.yaml exec -T vr-arm-real \
+  bash /workspace/deploy/scripts/tmux_start.sh \
+  --side "${ARM_SIDE}" \
+  --can "${CAN_PORT}"
 ```
 
-启动 Pico 数据桥：
-
-```bash
-source /workspace/build/real-env.sh
-ros2 run robo_orchard_teleop_ros2 pico_bridge --ros-args \
-  -r __ns:=/pico_bridge
-```
-
-### 3.5 启动右臂 VR Teleop
-
-在主机终端 4 进入容器：
+控制左臂：
 
 ```bash
 cd ~/VR-ARM
-docker compose -f real/compose.yaml exec -it vr-arm-real bash
+export ARM_SIDE=left
+export CAN_PORT=can_left
+docker compose -f real/compose.yaml exec -T vr-arm-real \
+  bash /workspace/deploy/scripts/tmux_start.sh \
+  --side "${ARM_SIDE}" \
+  --can "${CAN_PORT}"
 ```
 
-启动 Teleop：
+启动命令创建四个 tmux 窗口：
+
+| 窗口 | 进程 |
+| --- | --- |
+| `service` | Xvfb 和 RoboticsServiceProcess |
+| `arm` | 所选侧的 `single_ctrl` 和 CAN 接口 |
+| `bridge` | `pico_bridge` |
+| `teleop` | `piper_pico_vr_teleop`，URDF 末端为 `link6` |
+
+进入 tmux：
 
 ```bash
-source /workspace/build/real-env.sh
-ros2 run robo_orchard_teleop_ros2 piper_pico_vr_teleop --ros-args \
-  -r __ns:=/pico_bridge \
-  -p urdf_path:=/workspace/deploy/assets/urdf/piper_no_gripper_description.urdf \
-  -p ee_link_name:=link6
+docker compose -f real/compose.yaml exec -it vr-arm-real \
+  tmux attach -t "vr-arm-${ARM_SIDE}"
 ```
 
-### 3.6 使能右臂
+使用 `Ctrl-b` 后按 `0`、`1`、`2`、`3` 切换窗口。tmux 启动脚本不会自动使能机械臂，并会将未选择侧的控制话题重映射到 `/disabled/robot/<side>/joint_cmd`。
 
-机械臂固定、工作空间无人并且急停可立即触达后，在主机终端 5 执行：
+### 3.4 使能所选机械臂
+
+机械臂固定、工作空间无人并且急停可立即触达后执行：
 
 ```bash
-cd ~/VR-ARM
-docker compose -f real/compose.yaml exec -it vr-arm-real bash
+docker compose -f real/compose.yaml exec -T vr-arm-real bash -lc \
+  "source /workspace/build/real-env.sh && \
+  ros2 service call /robot/${ARM_SIDE}/enable_ctrl \
+  std_srvs/srv/Trigger '{}'"
 ```
 
-```bash
-source /workspace/build/real-env.sh
-ros2 service call /robot/right/enable_ctrl \
-  std_srvs/srv/Trigger "{}"
-```
-
-当前固定源码使用右 Grip 长按进入右臂 Teleop，松开 Grip 停止输出。右手柄 A 长按对应 reset；上述启动命令未配置 `right_reset_service`，因此不会执行自动回零。
+当前固定源码使用所选侧的 Grip 长按进入 Teleop，松开 Grip 停止输出。左手柄 X 和右手柄 A 长按对应 reset；tmux 流程默认不绑定 reset service，因此不会自动回零。
 
 ## 4. 停止
 
-先松开 Grip，再在 Teleop、VR bridge、右臂节点和 PC Service 所在终端依次按 `Ctrl-C`。最后在主机执行：
+先松开 Grip，再停止所选侧的 tmux 会话：
 
 ```bash
 cd ~/VR-ARM
+docker compose -f real/compose.yaml exec -T vr-arm-real \
+  bash /workspace/deploy/scripts/tmux_stop.sh \
+  --side "${ARM_SIDE}"
 docker compose -f real/compose.yaml down
+```
+
+停止仿真容器：
+
+```bash
+cd ~/VR-ARM
 docker compose -f deploy/compose.yaml down
 ```

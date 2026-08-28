@@ -7,12 +7,18 @@ set -u
 
 python - <<'PY'
 import piper_sdk
+import ikpy
+import pydantic
 import xrobotoolkit_sdk
 print("Python SDK imports: OK")
 print("get_latest_message:", hasattr(xrobotoolkit_sdk, "get_latest_message"))
 if not hasattr(xrobotoolkit_sdk, "get_latest_message"):
     raise SystemExit("patched xrobotoolkit_sdk is missing get_latest_message")
 PY
+
+command -v tmux >/dev/null
+bash -n /workspace/deploy/scripts/tmux_start.sh
+bash -n /workspace/deploy/scripts/tmux_stop.sh
 
 for package in robo_orchard_pico_msg_ros2 robo_orchard_piper_msg_ros2 robo_orchard_teleop_msg_ros2 robo_orchard_piper_ros2 robo_orchard_teleop_ros2; do
     ros2 pkg prefix "${package}" >/dev/null || {
