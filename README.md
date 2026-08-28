@@ -55,62 +55,85 @@ docker compose -f deploy/compose.yaml exec -T vr-arm bash /workspace/deploy/inst
 
 install-env.sh 会创建虚拟环境，编译安装 XR Pybind，并安装 Teleop、Placo、MeshCat 及 CPU 版 PyTorch。
 
-## 4. 启动 PC Service
+## 4. 启动仿真
 
-以下命令在目标主机执行。把 VR_ARM_PUBLIC_IP 改成目标主机可被头显访问的 IP：
+仿真由三个运行层组成：
+
+- Xvfb：为 PC Service 提供虚拟显示；
+- RoboticsServiceProcess：接收 Pico/VR 数据；
+- teleop_x7s_placo.py：运行 X7S Placo 控制循环，并自动启动 MeshCat 子进程。
+
+### 4.1 启动容器
+
+在目标主机的终端 1 执行。将服务 IP 替换为目标主机可被头显访问的地址：
 
 ~~~bash
 cd ~/VR-ARM
 export VR_ARM_PUBLIC_IP=<服务IP>
 docker compose -f deploy/compose.yaml up -d
-docker compose -f deploy/compose.yaml exec -T vr-arm bash -lc '
-mkdir -p /workspace/logs /tmp/vr-arm-runtime
-chmod 700 /tmp/vr-arm-runtime
-if ! pgrep -f "Xvfb :99" >/dev/null; then
-  nohup Xvfb :99 -screen 0 1280x720x24 >/workspace/logs/xvfb.log 2>&1 &
-fi
-if ! pgrep -f "/opt/apps/roboticsservice/RoboticsServiceProcess" >/dev/null; then
-  cd /opt/apps/roboticsservice
-  nohup ./RoboticsServiceProcess >/workspace/logs/robotics-service.log 2>&1 &
-fi
-'
 ~~~
 
-确认 PC Service 已监听：
+进入容器：
 
 ~~~bash
-ss -lntp | grep ':63901 '
+docker compose -f deploy/compose.yaml exec -it vr-arm bash
 ~~~
 
-## 5. 启动仿真
+### 4.2 启动虚拟显示
 
-在另一个终端执行实际的 Python 启动命令：
+在容器终端中执行：
+
+~~~bash
+mkdir -p /workspace/logs /tmp/vr-arm-runtime
+chmod 700 /tmp/vr-arm-runtime
+Xvfb :99 -screen 0 1280x720x24 > /workspace/logs/xvfb.log 2>&1 &
+~~~
+
+### 4.3 启动 PC Service
+
+继续在容器终端中执行：
+
+~~~bash
+cd /opt/apps/roboticsservice
+./RoboticsServiceProcess
+~~~
+
+保持该终端运行。PC Service 使用 TCP 63901 接收 Pico/VR 连接。
+
+### 4.4 启动 X7S Placo
+
+打开目标主机的终端 2，进入同一个容器：
 
 ~~~bash
 cd ~/VR-ARM
-docker compose -f deploy/compose.yaml exec -T vr-arm bash -lc \
-  'source /workspace/venv/bin/activate && cd /workspace/build/teleop && python -u scripts/simulation/teleop_x7s_placo.py'
+docker compose -f deploy/compose.yaml exec -it vr-arm bash
 ~~~
 
-终端会打印 MeshCat 地址。浏览器使用目标主机 IP 访问，例如：
+在容器终端中执行：
+
+~~~bash
+source /workspace/venv/bin/activate
+cd /workspace/build/teleop
+python -u scripts/simulation/teleop_x7s_placo.py
+~~~
+
+该命令会运行 X7S Placo 控制循环，并由控制器自动启动 MeshCat。终端会打印 MeshCat 端口，浏览器使用目标主机 IP 访问：
 
 ~~~text
-http://<服务IP>:7000/static/
+http://<服务IP>:<MeshCat端口>/static/
 ~~~
 
-如果端口被占用，使用终端实际打印的端口号。
-
-## 6. 连接 Pico
+### 4.5 连接 Pico
 
 在 XRoboToolkit Companion App 中填写目标主机 IP，打开 Head、Controller、Hand 和 Send，点击 Connect。连接成功后，在仿真中按住手柄 Grip，X7S 模型应随手柄运动。
 
 真实 Piper 机械臂控制将在后续步骤中补充，当前目录不会启动 CAN 或电机控制。
 
-## 7. 停止
+## 5. 停止
 
-停止仿真进程后关闭容器：
+在运行 Python 仿真的容器终端按 Ctrl-C，在运行 PC Service 的容器终端按 Ctrl-C，然后在主机执行：
 
 ~~~bash
-docker compose -f deploy/compose.yaml exec -T vr-arm pkill -f teleop_x7s_placo.py || true
+cd ~/VR-ARM
 docker compose -f deploy/compose.yaml down
 ~~~
