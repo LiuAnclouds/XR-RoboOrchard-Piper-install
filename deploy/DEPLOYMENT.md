@@ -188,13 +188,6 @@ bash deploy/start.sh
 | `stop.sh` | 停止并移除当前 Compose 容器 |
 | `versions.env` | 记录源版本、归档和包 SHA256 |
 
-脚本同步校验值记录在 [`scripts.sha256`](scripts.sha256)。在 Linux 目标机上可从 `deploy/` 目录执行：
-
-~~~bash
-cd /home/kangjie.xu/VR-ARM/deploy
-sha256sum -c scripts.sha256
-~~~
-
 日常使用只需要两个入口：
 
 首次部署执行一次：
