@@ -3,3 +3,12 @@
 __pycache__/
 .pytest_cache/
 .DS_Store
+downloads/
+src/
+build/
+logs/
+venv/
+real/build/
+real/logs/
+real/sources/
+real/venv/

@@ -1,0 +1,37 @@
+services:
+  vr-arm-real:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        HOST_UID: "${VR_ARM_UID:-1010}"
+        HOST_GID: "${VR_ARM_GID:-1010}"
+    image: vr-arm-real:ubuntu22.04-ros-humble
+    container_name: vr-arm-real
+    user: "${VR_ARM_UID:-1010}:${VR_ARM_GID:-1010}"
+    network_mode: host
+    ipc: host
+    pid: host
+    privileged: true
+    shm_size: 4gb
+    environment:
+      DISPLAY: ":99"
+      ROS_DOMAIN_ID: "2"
+      XDG_RUNTIME_DIR: /tmp/vr-arm-real-runtime
+      QT_QPA_PLATFORM: xcb
+      QTWEBENGINE_DISABLE_SANDBOX: "1"
+      BROWSER: /bin/true
+      PIPER_URDF_PATH: /workspace/deploy/assets/urdf/piper_no_gripper_description.urdf
+      LD_LIBRARY_PATH: /workspace/build/roboticsservice/opt/apps/roboticsservice:/workspace/build/roboticsservice/opt/apps/roboticsservice/lib:/workspace/build/roboticsservice/opt/apps/roboticsservice/SDK/x64:/workspace/build/pybind/lib
+    volumes:
+      - /dev:/dev
+      - ./sources:/workspace/sources:ro
+      - ./patches:/workspace/patches:ro
+      - ./assets:/workspace/deploy/assets:ro
+      - ./build:/workspace/build
+      - ./logs:/workspace/logs
+      - ./venv:/workspace/venv
+      - ../downloads:/workspace/downloads:ro
+      - .:/workspace/deploy:ro
+    working_dir: /workspace
+    command: ["sleep", "infinity"]
