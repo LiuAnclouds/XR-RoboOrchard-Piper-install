@@ -1,0 +1,25 @@
+services:
+  vr-arm:
+    image: vr-arm-x86:ubuntu22.04
+    container_name: vr-arm-x86
+    network_mode: host
+    ipc: host
+    shm_size: 4gb
+    environment:
+      DISPLAY: ":99"
+      XDG_RUNTIME_DIR: /tmp/vr-arm-runtime
+      QT_QPA_PLATFORM: xcb
+      QTWEBENGINE_DISABLE_SANDBOX: "1"
+      BROWSER: /bin/true
+      VR_ARM_PUBLIC_IP: "${VR_ARM_PUBLIC_IP:-127.0.0.1}"
+      LD_LIBRARY_PATH: /opt/apps/roboticsservice:/opt/apps/roboticsservice/lib:/opt/apps/roboticsservice/SDK/x64:/workspace/build/pybind/lib
+      QT_PLUGIN_PATH: /opt/apps/roboticsservice/plugins
+      QML2_IMPORT_PATH: /opt/apps/roboticsservice/qml
+    volumes:
+      - ../src:/workspace/src:ro
+      - ../build:/workspace/build
+      - ../venv:/workspace/venv
+      - ../logs:/workspace/logs
+      - .:/workspace/deploy:ro
+    working_dir: /workspace
+    command: ["sleep", "infinity"]

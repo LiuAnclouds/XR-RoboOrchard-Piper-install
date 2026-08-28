@@ -1,64 +1,32 @@
-# XR RoboOrchard Piper Install
+# XR RoboOrchard Piper Install - x86
 
-## Install
+这是 `x86` 分支。上游根目录的 `01_build_image.sh` 到 `05_verify_install.sh` 保持不变；本分支针对 x86_64 Ubuntu、无 ROS 2 的 XR/Placo 仿真使用 `deploy/` 下的简化入口。
 
-```bash
-mkdir -p ~/SOP
-cd ~/SOP
+## 快速开始
 
-git clone git@github.com:LiuAnclouds/XR-RoboOrchard-Piper-install.git deploy
-cd deploy
-
-bash 01_build_image.sh
-bash 02_run_container.sh
-bash 03_install_roboorchard_xr.sh
-bash 04_install_piper_sdk.sh
-bash 05_verify_install.sh
-```
-
-If GitHub SSH is not configured, clone with HTTPS instead:
+在目标机已经安装 Docker 和 Docker Compose 的前提下：
 
 ```bash
-git clone https://github.com/LiuAnclouds/XR-RoboOrchard-Piper-install.git deploy
+git clone -b x86 git@github.com:LiuAnclouds/XR-RoboOrchard-Piper-install.git ~/VR-ARM
+cd ~/VR-ARM
 ```
 
-If you do not need Torch in the Docker image:
+按 [`deploy/DEPLOYMENT.md`](deploy/DEPLOYMENT.md) 准备固定版本的 PC Service amd64 包和 Pybind/Teleop 源码后，首次安装：
 
 ```bash
-INSTALL_TORCH=0 bash 01_build_image.sh
-bash 02_run_container.sh
-bash 03_install_roboorchard_xr.sh
-bash 04_install_piper_sdk.sh
-bash 05_verify_install.sh
+bash deploy/install.sh
 ```
 
-
-To mount the projects under another container directory instead of `/moonxkj`:
+以后启动仿真：
 
 ```bash
-CONTAINER_ROOT=/workspace bash 02_run_container.sh
-CONTAINER_ROOT=/workspace bash 03_install_roboorchard_xr.sh
-CONTAINER_ROOT=/workspace bash 04_install_piper_sdk.sh
-CONTAINER_ROOT=/workspace bash 05_verify_install.sh
+bash deploy/start.sh
 ```
 
-
-Common optional parameters:
+停止仿真：
 
 ```bash
-SOP_DIR=~/SOP                  # host workspace directory
-CONTAINER_ROOT=/moonxkj        # container mount root
-DOCKER_NAME=holobrain          # container name
-IMAGE_NAME=holobrain-dev:latest
-ROS_DOMAIN_ID=2
+bash deploy/stop.sh
 ```
 
-
-## Notes
-
-- The image is built with RoboOrchard native `projects/HoloBrain/dev/build.sh`.
-- RoboOrchard is installed with its native `make dev-env`, `make install-editable`, `make ros2-dev-env`, and `make build` flow.
-
-- Run commands on the robot host.
-- Default workspace path is `~/SOP`.
-- This repository only installs and verifies the environment.
+这条 x86 路线不启动 ROS 2，不使能 Piper，也不发送真实机械臂控制帧。Pico/VR 连接和 MeshCat 验收步骤见部署文档。
