@@ -61,7 +61,7 @@ install-env.sh 会创建虚拟环境，编译安装 XR Pybind，并安装 Teleop
 
 ~~~bash
 cd ~/VR-ARM
-export VR_ARM_PUBLIC_IP=10.112.140.208
+export VR_ARM_PUBLIC_IP=<服务IP>
 docker compose -f deploy/compose.yaml up -d
 docker compose -f deploy/compose.yaml exec -T vr-arm bash -lc '
 mkdir -p /workspace/logs /tmp/vr-arm-runtime
@@ -95,7 +95,7 @@ docker compose -f deploy/compose.yaml exec -T vr-arm bash -lc \
 终端会打印 MeshCat 地址。浏览器使用目标主机 IP 访问，例如：
 
 ~~~text
-http://10.112.140.208:7000/static/
+http://<服务IP>:7000/static/
 ~~~
 
 如果端口被占用，使用终端实际打印的端口号。
